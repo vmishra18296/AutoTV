@@ -1,0 +1,30 @@
+# Build
+build/
+cmake-build-*/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Compiled
+*.o
+*.so
+*.dylib
+*.a
+*.exe
+
+# Qt
+*.pro.user
+moc_*
+ui_*
+qrc_*
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db

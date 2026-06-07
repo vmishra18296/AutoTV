@@ -1,0 +1,564 @@
+# ============================================================
+# AutoTV - Complete Command Reference
+# ============================================================
+# All tools are installed locally in the venv directory.
+# No global/system installs needed (except system libs).
+# ============================================================
+
+# ==========================
+# 0. QUICK START (One Command)
+# ==========================
+
+# Activate the full dev environment (Python + Java + Qt + PlantUML + aliases):
+source /home/vikasmishra/harman_project/HMI_Tracker/venv/bin/activate_autotv
+
+# Then use shortcuts:
+#   autotv-build   → Configure & build entire project
+#   autotv-test    → Run all tests
+#   autotv-uml     → Render all UML diagrams to SVG
+#   autotv-run     → Launch the application
+#   plantuml       → PlantUML CLI
+
+# ==========================
+# TOOLS INSTALLED IN VENV
+# ==========================
+# Location: /home/vikasmishra/harman_project/HMI_Tracker/venv/
+#
+# venv/tools/qt/6.8.0/gcc_64/     → Qt 6.8.0 (Core, Quick, WebSockets, Charts, SerialBus, HttpServer, Connectivity)
+# venv/tools/java/jdk-21.0.2/     → OpenJDK 21.0.2 (for PlantUML)
+# venv/tools/plantuml/plantuml.jar → PlantUML v1.2024.7
+# venv/lib/python3.10/             → Python packages (cmake 4.3.2, conan 2.29, gcovr 8.6, aqtinstall 3.3, ninja, meson, etc.)
+#
+# VENV_DIR=/home/vikasmishra/harman_project/HMI_Tracker/venv
+# QT_DIR=$VENV_DIR/tools/qt/6.8.0/gcc_64
+# JAVA_HOME=$VENV_DIR/tools/java/jdk-21.0.2
+# PLANTUML_JAR=$VENV_DIR/tools/plantuml/plantuml.jar
+
+# ==========================
+# 1. SYSTEM DEPENDENCIES (one-time apt installs)
+# ==========================
+
+# Essential build tools
+sudo apt-get update
+sudo apt-get install -y build-essential g++ gcc git curl wget pkg-config
+
+# C++20 compiler (GCC 12+)
+sudo apt-get install -y gcc-12 g++-12
+sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-12 100
+sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-12 100
+
+# Qt runtime dependencies (OpenGL, X11, XCB)
+sudo apt-get install -y \
+    libgl1-mesa-dev \
+    libxkbcommon-dev \
+    libxkbcommon-x11-0 \
+    libfontconfig1-dev \
+    libfreetype6-dev \
+    libx11-dev \
+    libx11-xcb-dev \
+    libxext-dev \
+    libxfixes-dev \
+    libxi-dev \
+    libxrender-dev \
+    libxcb1-dev \
+    libxcb-cursor-dev \
+    libxcb-glx0-dev \
+    libxcb-keysyms1-dev \
+    libxcb-image0-dev \
+    libxcb-shm0-dev \
+    libxcb-icccm4-dev \
+    libxcb-sync-dev \
+    libxcb-xfixes0-dev \
+    libxcb-shape0-dev \
+    libxcb-randr0-dev \
+    libxcb-render-util0-dev \
+    libxcb-xinerama0-dev \
+    libxcb-util-dev
+
+# PostgreSQL, SSL, Graphviz, debug tools
+sudo apt-get install -y \
+    libpq-dev \
+    libssl-dev \
+    graphviz \
+    can-utils \
+    lcov \
+    valgrind \
+    gdb \
+    cppcheck
+
+# Python venv (if not already installed)
+sudo apt-get install -y python3-venv python3-pip
+
+# ==========================
+# 2. VENV SETUP (if starting fresh)
+# ==========================
+
+# Create virtual environment
+cd /home/vikasmishra/harman_project/HMI_Tracker
+python3 -m venv venv
+
+# Activate and install Python packages
+source venv/bin/activate
+pip install --upgrade pip setuptools wheel
+pip install cmake aqtinstall conan meson ninja gcovr lizard cmakelang \
+    plantuml-markdown pylint black websockets psycopg2-binary sqlalchemy \
+    jinja2 pyyaml jsonschema pytest pytest-cov requests httpx rich click tabulate
+
+# Install Qt 6.8.0 into venv
+mkdir -p venv/tools/qt
+aqt install-qt linux desktop 6.8.0 linux_gcc_64 \
+    --outputdir venv/tools/qt \
+    -m qtwebsockets qtcharts qthttpserver qtconnectivity qtserialbus qtserialport
+
+# Install Java (OpenJDK 21) into venv
+mkdir -p venv/tools/java && cd venv/tools/java
+wget https://download.java.net/java/GA/jdk21.0.2/f2283984656d49d69e91c558476027ac/13/GPL/openjdk-21.0.2_linux-x64_bin.tar.gz -O openjdk.tar.gz
+tar -xzf openjdk.tar.gz && rm openjdk.tar.gz
+cd -
+
+# Install PlantUML into venv
+mkdir -p venv/tools/plantuml
+wget https://github.com/plantuml/plantuml/releases/download/v1.2024.7/plantuml-1.2024.7.jar \
+    -O venv/tools/plantuml/plantuml.jar
+
+# ==========================
+# 3. PostgreSQL SETUP
+# ==========================
+
+# Install PostgreSQL 15+
+sudo apt-get install -y postgresql postgresql-contrib
+
+# Start PostgreSQL service
+sudo systemctl start postgresql
+sudo systemctl enable postgresql
+
+# Create database user and database
+sudo -u postgres psql -c "CREATE USER autotv_user WITH PASSWORD 'autotv_pass';"
+sudo -u postgres psql -c "CREATE DATABASE autotv OWNER autotv_user;"
+sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE autotv TO autotv_user;"
+
+# Enable required extensions
+sudo -u postgres psql -d autotv -c "CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\";"
+sudo -u postgres psql -d autotv -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
+
+# Apply database schema
+cd /home/vikasmishra/harman_project/HMI_Tracker/AutoTV
+psql -U autotv_user -d autotv -f db/migrations/001_initial_schema.sql
+
+# Verify tables created
+psql -U autotv_user -d autotv -c "\dt"
+
+# Connect to database (interactive)
+psql -U autotv_user -d autotv
+
+# Reset database (DESTRUCTIVE - drops all tables)
+# psql -U autotv_user -d autotv -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+# psql -U autotv_user -d autotv -f db/migrations/001_initial_schema.sql
+
+# ==========================
+# 4. UML / DOCUMENTATION TOOLS
+# ==========================
+
+# NOTE: Java + PlantUML + Graphviz are already installed.
+# After activating: source venv/bin/activate_autotv
+
+# Generate PNG from all PlantUML diagrams
+cd /home/vikasmishra/harman_project/HMI_Tracker/AutoTV
+plantuml docs/uml/*.puml
+
+# Generate SVG (better quality for docs)
+plantuml -tsvg docs/uml/*.puml
+
+# Generate single file
+plantuml docs/uml/class_diagram_core.puml
+
+# Generate PDF
+plantuml -tpdf docs/uml/*.puml
+
+# VS Code extension for live PlantUML preview:
+# code --install-extension jebbs.plantuml
+
+# ==========================
+# 5. BUILD PROJECT
+# ==========================
+
+# NOTE: After activating venv, $QT_DIR and $CMAKE_PREFIX_PATH are already set.
+# source /home/vikasmishra/harman_project/HMI_Tracker/venv/bin/activate_autotv
+
+# Navigate to project root
+cd /home/vikasmishra/harman_project/HMI_Tracker/AutoTV
+
+# Create build directory and configure
+mkdir -p build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=Debug \
+         -DAUTOTV_ENABLE_TESTS=ON \
+         -DAUTOTV_ENABLE_PLUGINS=ON
+
+# For Release build:
+# cmake .. -DCMAKE_BUILD_TYPE=Release
+
+# Build (parallel, uses all CPU cores)
+cmake --build . --parallel $(nproc)
+
+# Or use the alias (does configure + build):
+autotv-build
+
+# Build specific target only
+cmake --build . --target AutoTV
+cmake --build . --target test_trace_id_generator
+
+# Clean build
+cmake --build . --target clean
+
+# Full rebuild from scratch
+cd /home/vikasmishra/harman_project/HMI_Tracker/AutoTV
+rm -rf build && mkdir build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=Debug && cmake --build . -j$(nproc)
+
+# ==========================
+# 6. RUN APPLICATION
+# ==========================
+
+# Run (after activating venv, LD_LIBRARY_PATH and QML paths are set)
+cd /home/vikasmishra/harman_project/HMI_Tracker/AutoTV
+./build/AutoTV
+
+# Or use alias:
+autotv-run
+
+# Run with QML debugging enabled
+QML_DEBUGGING=1 ./build/AutoTV
+
+# Run headless (no GUI, WebSocket server only)
+QT_QPA_PLATFORM=offscreen ./build/AutoTV
+
+# ==========================
+# 7. RUN TESTS
+# ==========================
+
+# Run all tests via CTest
+cd /home/vikasmishra/harman_project/HMI_Tracker/AutoTV/build
+ctest --output-on-failure
+
+# Or use alias:
+autotv-test
+
+# Run all tests verbose
+ctest -V
+
+# Run specific test by name
+ctest -R test_trace_id_generator
+ctest -R test_anomaly_detector
+ctest -R test_someip_plugin
+
+# Run individual test executables directly
+./tests/unit/test_trace_id_generator
+./tests/unit/test_trace_models
+./tests/unit/test_payload_diff
+./tests/unit/test_anomaly_detector
+./tests/unit/test_root_cause_analyzer
+./tests/unit/test_trace_context
+./tests/unit/test_json_serializer
+./tests/unit/test_someip_plugin
+
+# Integration tests
+./tests/integration/test_trace_engine_integration
+./tests/integration/test_websocket_integration
+
+# Performance/benchmark tests
+./tests/performance/test_trace_throughput
+./tests/performance/test_latency_detection
+
+# Run tests with XML output (for CI/Jenkins)
+./tests/unit/test_trace_id_generator -o results.xml,xunitxml
+
+# Run only failed tests
+ctest --rerun-failed --output-on-failure
+
+# ==========================
+# 8. CODE COVERAGE
+# ==========================
+
+# Build with coverage flags
+cd /home/vikasmishra/harman_project/HMI_Tracker/AutoTV/build
+cmake .. -DCMAKE_BUILD_TYPE=Debug \
+         -DCMAKE_CXX_FLAGS="--coverage -fprofile-arcs -ftest-coverage"
+cmake --build . -j$(nproc)
+
+# Run tests to generate coverage data
+ctest
+
+# Option A: Generate coverage report with lcov + genhtml
+lcov --capture --directory . --output-file coverage.info
+lcov --remove coverage.info '/usr/*' '*/tests/*' '*/Qt/*' '*/venv/*' --output-file coverage_filtered.info
+genhtml coverage_filtered.info --output-directory coverage_report
+# View: xdg-open coverage_report/index.html
+
+# Option B: Generate coverage report with gcovr (from venv)
+gcovr --root .. --exclude '../tests/' --html --html-details -o coverage_report/index.html
+gcovr --root .. --exclude '../tests/' --xml -o coverage_report/coverage.xml
+
+# ==========================
+# 9. STATIC ANALYSIS & LINTING
+# ==========================
+
+# Run cppcheck (installed via apt)
+cd /home/vikasmishra/harman_project/HMI_Tracker/AutoTV
+cppcheck --enable=all --std=c++20 --suppress=missingIncludeSystem \
+    -I src/ --include=$QT_DIR/include src/
+
+# Run lizard (complexity analysis, from venv)
+lizard src/ --CCN 15 --length 100
+
+# CMake lint (from venv)
+cmake-lint CMakeLists.txt src/CMakeLists.txt
+
+# Install and run clang-tidy (optional, system install)
+# sudo apt-get install -y clang-tidy clang-format
+# clang-tidy src/**/*.cpp -- -std=c++20 -I$QT_DIR/include
+
+# Format code with clang-format
+# find src/ -name "*.cpp" -o -name "*.h" | xargs clang-format -i --style=file
+
+# Python linting (for any Python scripts)
+pylint scripts/*.py
+black scripts/
+
+# ==========================
+# 10. DEBUGGING
+# ==========================
+
+# GDB debugging
+cd /home/vikasmishra/harman_project/HMI_Tracker/AutoTV
+gdb ./build/AutoTV
+# (gdb) run
+# (gdb) bt    # backtrace on crash
+# (gdb) info threads
+# (gdb) thread apply all bt
+
+# Valgrind memory check
+valgrind --leak-check=full --show-leak-kinds=all ./build/AutoTV
+
+# Address Sanitizer build
+cd build
+cmake .. -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer" \
+         -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address"
+cmake --build . -j$(nproc)
+./AutoTV
+
+# Thread Sanitizer build
+cmake .. -DCMAKE_CXX_FLAGS="-fsanitize=thread" \
+         -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
+cmake --build . -j$(nproc)
+./AutoTV
+
+# Undefined Behavior Sanitizer
+cmake .. -DCMAKE_CXX_FLAGS="-fsanitize=undefined" \
+         -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=undefined"
+
+# ==========================
+# 11. WEBSOCKET TESTING
+# ==========================
+
+# Python WebSocket client (from venv, no extra install needed)
+python3 -c "
+import asyncio, websockets, json
+async def test():
+    async with websockets.connect('ws://localhost:8765') as ws:
+        msg = await ws.recv()
+        print('Received:', json.loads(msg))
+asyncio.run(test())
+"
+
+# Interactive Python WebSocket monitor
+python3 -c "
+import asyncio, websockets, json
+async def monitor():
+    async with websockets.connect('ws://localhost:8765') as ws:
+        print('Connected to AutoTV WebSocket')
+        while True:
+            msg = await ws.recv()
+            data = json.loads(msg)
+            print(f\"[{data.get('channel')}] {json.dumps(data.get('data', {}), indent=2)}\")
+asyncio.run(monitor())
+"
+
+# Using wscat (if Node.js available)
+# npm install -g wscat
+# wscat -c ws://localhost:8765
+
+# ==========================
+# 12. VIRTUAL CAN SETUP (for CAN FD plugin testing)
+# ==========================
+
+# Load vcan kernel module
+sudo modprobe vcan
+
+# Create virtual CAN interface
+sudo ip link add dev vcan0 type vcan
+sudo ip link set up vcan0
+
+# Verify interface
+ip link show vcan0
+
+# Send test CAN frame
+cansend vcan0 123#DEADBEEF
+
+# Monitor CAN traffic
+candump vcan0
+
+# Send CAN FD frame
+cansend vcan0 123##1.DEADBEEFCAFEBABE
+
+# Generate random CAN traffic (for testing)
+cangen vcan0 -g 10 -I 100 -L 8 -D i &
+
+# Stop CAN traffic generator
+killall cangen
+
+# ==========================
+# 13. DOCKER (Optional - PostgreSQL only)
+# ==========================
+
+# Run PostgreSQL in Docker (alternative to local install)
+docker run -d --name autotv-db \
+    -e POSTGRES_USER=autotv_user \
+    -e POSTGRES_PASSWORD=autotv_pass \
+    -e POSTGRES_DB=autotv \
+    -p 5432:5432 \
+    postgres:15
+
+# Apply schema to Docker PostgreSQL
+cd /home/vikasmishra/harman_project/HMI_Tracker/AutoTV
+docker exec -i autotv-db psql -U autotv_user -d autotv < db/migrations/001_initial_schema.sql
+
+# Stop / remove
+docker stop autotv-db && docker rm autotv-db
+
+# ==========================
+# 14. GIT COMMANDS
+# ==========================
+
+# Initialize repository
+cd /home/vikasmishra/harman_project/HMI_Tracker/AutoTV
+git init
+git add .
+git commit -m "Initial commit: AutoTV observability platform"
+
+# Suggested .gitignore content:
+cat << 'EOF' > .gitignore
+build/
+*.o
+*.so
+*.a
+moc_*
+qrc_*
+coverage_report/
+*.gcda
+*.gcno
+*.info
+venv/
+__pycache__/
+*.pyc
+exports/
+logs/
+EOF
+
+# ==========================
+# 15. USEFUL QUERIES (PostgreSQL)
+# ==========================
+
+# Check recent traces
+psql -U autotv_user -d autotv -c "SELECT trace_id, transaction_name, overall_status, total_latency_ms FROM traces ORDER BY start_time DESC LIMIT 10;"
+
+# Check error traces
+psql -U autotv_user -d autotv -c "SELECT * FROM traces WHERE overall_status = 'failure' ORDER BY start_time DESC LIMIT 5;"
+
+# Average latency per layer
+psql -U autotv_user -d autotv -c "SELECT layer, AVG(latency_ms)::int as avg_ms, COUNT(*) FROM spans GROUP BY layer ORDER BY avg_ms DESC;"
+
+# Recent anomalies
+psql -U autotv_user -d autotv -c "SELECT * FROM anomaly_events ORDER BY detected_at DESC LIMIT 10;"
+
+# Trace count by status
+psql -U autotv_user -d autotv -c "SELECT overall_status, COUNT(*) FROM traces GROUP BY overall_status;"
+
+# Database size
+psql -U autotv_user -d autotv -c "SELECT pg_size_pretty(pg_database_size('autotv'));"
+
+# ==========================
+# 16. ENVIRONMENT VARIABLES (auto-set by activate_autotv)
+# ==========================
+
+# These are set automatically when you run:
+#   source venv/bin/activate_autotv
+#
+# JAVA_HOME=$VENV_DIR/tools/java/jdk-21.0.2
+# QT_DIR=$VENV_DIR/tools/qt/6.8.0/gcc_64
+# CMAKE_PREFIX_PATH=$QT_DIR
+# QML_IMPORT_PATH=$QT_DIR/qml
+# QML2_IMPORT_PATH=$QT_DIR/qml
+# LD_LIBRARY_PATH=$QT_DIR/lib
+# Qt6_DIR=$QT_DIR/lib/cmake/Qt6
+# PLANTUML_JAR=$VENV_DIR/tools/plantuml/plantuml.jar
+# PATH includes: $QT_DIR/bin, $JAVA_HOME/bin, venv/bin
+
+# Manual override (if not using activate_autotv):
+export VENV_DIR=/home/vikasmishra/harman_project/HMI_Tracker/venv
+export JAVA_HOME=$VENV_DIR/tools/java/jdk-21.0.2
+export QT_DIR=$VENV_DIR/tools/qt/6.8.0/gcc_64
+export CMAKE_PREFIX_PATH=$QT_DIR
+export QML_IMPORT_PATH=$QT_DIR/qml
+export LD_LIBRARY_PATH=$QT_DIR/lib:$LD_LIBRARY_PATH
+export PATH=$QT_DIR/bin:$JAVA_HOME/bin:$VENV_DIR/bin:$PATH
+
+# ==========================
+# 17. VS CODE EXTENSIONS (Recommended)
+# ==========================
+
+# C/C++ IntelliSense
+code --install-extension ms-vscode.cpptools
+
+# CMake Tools
+code --install-extension ms-vscode.cmake-tools
+
+# PlantUML preview
+code --install-extension jebbs.plantuml
+
+# PostgreSQL client
+code --install-extension ckolkman.vscode-postgres
+
+# QML syntax highlighting
+code --install-extension aspect-build.qml
+
+# ==========================
+# 18. CONAN (C++ Package Manager, from venv)
+# ==========================
+
+# Initialize conan profile
+conan profile detect
+
+# Install project dependencies (if conanfile.txt exists)
+# cd /home/vikasmishra/harman_project/HMI_Tracker/AutoTV
+# conan install . --build=missing
+
+# ==========================
+# 19. VERIFY INSTALLATION
+# ==========================
+
+# Run this to confirm everything is working:
+source /home/vikasmishra/harman_project/HMI_Tracker/venv/bin/activate_autotv
+echo "=== Tool Versions ==="
+java -version 2>&1 | head -1
+qmake --version 2>&1 | tail -1
+cmake --version | head -1
+python3 --version
+gcovr --version | head -1
+cppcheck --version
+conan --version
+ninja --version
+echo "=== Qt QML Modules ==="
+ls $QT_DIR/qml/QtQuick/ | head -5
+echo "=== All OK ==="
+
+cd /home/vikasmishra/harman_project/HMI_Tracker/AutoTV && rm -rf build && mkdir build && cd build && cmake .. -DCMAKE_PREFIX_PATH=/home/vikasmishra/harman_project/HMI_Tracker/venv/tools/qt/6.8.0/gcc_64 -DCMAKE_BUILD_TYPE=Debug -Wno-dev 2>&1 | tail -5 && echo "=== CMAKE DONE ===" && cmake --build . -j$(nproc) 2>&1 | tee /tmp/build_output.log | grep -E "(error:|Error |Built target|Linking CXX)" && echo "=== BUILD DONE ===" && echo "EXIT=$?"

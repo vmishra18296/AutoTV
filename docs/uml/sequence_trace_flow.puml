@@ -1,0 +1,86 @@
+@startuml AutoTV - End-to-End Trace Sequence
+
+title End-to-End Trace Flow: Mobile App → Instrument Cluster
+
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 200
+
+actor "User" as user
+participant "QML UI\n(TraceMonitor)" as ui
+participant "TraceController" as ctrl
+participant "TraceEngine" as engine
+participant "TraceIdGenerator" as idgen
+participant "DistributedTracer" as tracer
+participant "AnomalyDetector" as anomaly
+participant "TraceRepository\n(PostgreSQL)" as repo
+participant "WebSocketServer" as ws
+
+== Transaction Start ==
+
+user -> ui: Trigger API Call
+ui -> ctrl: startTrace("IVI_Speed_Update")
+ctrl -> engine: startTransaction("IVI_Speed_Update")
+engine -> idgen: generateTraceId()
+idgen --> engine: "a3f7b2c..."  (32-hex)
+engine -> tracer: startTrace("IVI_Speed_Update")
+tracer --> engine: traceId
+engine --> ctrl: traceId
+ctrl --> ui: traceId
+
+== Layer 1: Mobile App ==
+
+engine -> idgen: generateSpanId()
+engine -> engine: recordLayerSpan(traceId, "sendRequest", MobileApp, ...)
+engine -> anomaly: recordLatency(MobileApp, 15ms)
+engine -> ws: broadcast("span.recorded", spanData)
+ws --> ui: WebSocket event
+
+== Layer 2: API Layer ==
+
+engine -> engine: recordLayerSpan(traceId, "routeToMiddleware", ApiLayer, ...)
+engine -> anomaly: recordLatency(ApiLayer, 8ms)
+engine -> ws: broadcast("span.recorded", spanData)
+
+== Layer 3: Middleware ==
+
+engine -> engine: recordLayerSpan(traceId, "processCommand", Middleware, ...)
+engine -> anomaly: recordLatency(Middleware, 12ms)
+
+== Layer 4: Vehicle HAL ==
+
+engine -> engine: recordLayerSpan(traceId, "halWrite", VehicleHAL, ...)
+engine -> anomaly: recordLatency(VehicleHAL, 5ms)
+
+== Layer 5: SOME/IP ==
+
+engine -> engine: recordLayerSpan(traceId, "someipSend", SOMEIP, ...)
+engine -> anomaly: recordLatency(SOMEIP, 3ms)
+
+== Layer 6: Gateway ECU ==
+
+engine -> engine: recordLayerSpan(traceId, "gatewayForward", GatewayECU, ...)
+engine -> anomaly: recordLatency(GatewayECU, 7ms)
+
+== Layer 7: CAN/CAN FD ==
+
+engine -> engine: recordLayerSpan(traceId, "canTransmit", CAN_CANFD, ...)
+engine -> anomaly: recordLatency(CAN_CANFD, 2ms)
+
+== Layer 8: Instrument Cluster ==
+
+engine -> engine: recordLayerSpan(traceId, "updateDisplay", InstrumentCluster, ...)
+engine -> anomaly: recordLatency(InstrumentCluster, 4ms)
+
+== Transaction Complete ==
+
+engine -> engine: completeTransaction(traceId)
+engine -> repo: saveTrace(trace)
+repo --> engine: success
+engine -> ws: broadcast("trace.completed", traceData)
+ws --> ui: WebSocket event
+engine --> ctrl: true
+ctrl -> ctrl: emit traceCompleted(traceId)
+ui -> ui: Update trace list & metrics
+
+@enduml

@@ -1,0 +1,97 @@
+@startuml AutoTV - Component Diagram
+
+skinparam componentStyle rectangle
+skinparam linetype ortho
+
+title AutoTV - High-Level Component Architecture
+
+package "Presentation Layer (QML)" #E3F2FD {
+    component [TraceMonitor] as tm
+    component [ApiHealthDashboard] as ahd
+    component [PayloadInspector] as pi
+    component [CrashAnalytics] as ca
+    component [LatencyHeatmap] as lh
+    component [ServiceTopologyMap] as stm
+    component [ReplaySessionViewer] as rsv
+}
+
+package "ViewModel Layer (Controllers)" #FFFDE7 {
+    component [TraceController] as tc
+    component [DashboardController] as dc
+    component [HealthController] as hc
+    component [ReplayController] as rc
+    component [ExportController] as ec
+}
+
+package "Service Layer" #E8EAF6 {
+    component [TraceEngine] as te
+    component [RootCauseAnalyzer] as rca
+    component [AnomalyDetector] as ad
+    component [PayloadDiffEngine] as pde
+    component [TraceReplayEngine] as tre
+    component [ExportService] as es
+}
+
+package "Data Layer" #F3E5F5 {
+    component [TraceRepository] as tr
+    component [ApiHealthRepository] as ahr
+    component [CrashRepository] as cr
+    component [SessionRepository] as sr
+}
+
+package "Infrastructure" #ECEFF1 {
+    component [WebSocketServer] as wss
+    component [StructuredLogger] as sl
+    component [PluginManager] as pm
+    database "PostgreSQL" as db
+}
+
+package "Plugins" #E0F7FA {
+    component [SomeIpPlugin] as sp
+    component [CanFdPlugin] as cfp
+    component [AutosarPlugin] as ap
+}
+
+' Presentation -> Controller
+tm --> tc
+ahd --> dc
+pi --> tc
+ca --> hc
+lh --> dc
+stm --> dc
+rsv --> rc
+
+' Controller -> Service
+tc --> te
+tc --> rca
+tc --> pde
+dc --> te
+hc --> ad
+rc --> tre
+ec --> es
+
+' Service -> Repository
+te --> tr
+rca --> tr
+ad --> tr
+ad --> cr
+es --> tr
+
+' Repository -> DB
+tr --> db
+ahr --> db
+cr --> db
+sr --> db
+
+' Infrastructure
+wss --> te
+wss --> sl
+pm --> sp
+pm --> cfp
+pm --> ap
+
+' Cross-cutting
+te --> sl
+te --> ad
+
+@enduml

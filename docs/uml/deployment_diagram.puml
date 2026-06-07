@@ -1,0 +1,54 @@
+@startuml AutoTV - Deployment Diagram
+
+skinparam nodeStyle rectangle
+
+title AutoTV - Deployment Architecture
+
+node "IVI Head Unit (Target)" #E3F2FD {
+    component [AutoTV Application\n(Qt 6.8 / C++20)] as app
+    component [QML UI Engine] as qml
+    component [WebSocket Server\n:8765] as ws
+    component [SOME/IP Plugin] as someip
+    component [CAN FD Plugin] as can
+
+    qml --> app
+    app --> ws
+    app --> someip
+    app --> can
+}
+
+node "Database Server" #E8F5E9 {
+    database "PostgreSQL 15+" as db {
+        collections "traces"
+        collections "spans"
+        collections "api_health_metrics"
+        collections "crash_events"
+        collections "anomaly_events"
+        collections "sessions"
+        collections "service_topology"
+    }
+}
+
+node "Developer Workstation" #FFFDE7 {
+    component [Web Browser\n(WebSocket Client)] as browser
+    component [External Dashboard\n(Grafana/Custom)] as grafana
+}
+
+node "Vehicle Network" #FCE4EC {
+    component [Gateway ECU] as gw
+    component [Instrument Cluster ECU] as ic
+    interface "CAN Bus" as canbus
+    interface "Ethernet (SOME/IP)" as eth
+
+    gw --> canbus
+    ic --> canbus
+    gw --> eth
+}
+
+app --> db : TCP/5432\n(libpq)
+browser --> ws : WebSocket\nws://host:8765
+grafana --> db : SQL queries
+someip --> eth : SOME/IP\nUDP/TCP
+can --> canbus : CAN FD frames
+
+@enduml

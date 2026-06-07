@@ -1,0 +1,46 @@
+@startuml AutoTV - Anomaly Detection Sequence
+
+title Anomaly Detection & Alert Flow
+
+skinparam sequenceMessageAlign center
+
+participant "TraceEngine" as engine
+participant "AnomalyDetector" as detector
+participant "CrashRepository" as crashRepo
+participant "WebSocketServer" as ws
+participant "QML UI\n(CrashAnalytics)" as ui
+participant "HealthController" as ctrl
+
+== Normal Operation ==
+
+engine -> detector: recordLatency(SOMEIP, 12ms)
+detector -> detector: Add to sliding window\n[10, 11, 13, 9, 12...]
+detector -> detector: calculateZScore(SOMEIP, 12)\nz = 0.3 (within threshold)
+note right: No anomaly - z-score < 3.0
+
+== Anomaly Detected ==
+
+engine -> detector: recordLatency(SOMEIP, 850ms)
+detector -> detector: calculateZScore(SOMEIP, 850)\nz = 8.7 (exceeds threshold!)
+
+alt Z-Score exceeds threshold
+    detector -> detector: Verify with IQR method
+    detector -> detector: IQR check: 850 > Q3 + 1.5*IQR ✓
+    detector -> detector: Create AnomalyEvent
+    detector -> crashRepo: saveAnomalyEvent(event)
+    crashRepo --> detector: success
+    detector ->> ctrl: emit anomalyDetected(event)
+    ctrl -> ws: broadcast("anomaly.detected", eventData)
+    ws --> ui: WebSocket push
+    ui -> ui: Show alert notification\nUpdate anomaly list
+end
+
+== Threshold Adaptation ==
+
+note over detector
+  Window slides: oldest entries removed
+  New mean/stddev recalculated each iteration
+  Adapts to gradual latency changes
+end note
+
+@enduml

@@ -1,0 +1,96 @@
+@startuml AutoTV Class Diagram - Plugin Architecture
+
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+
+title AutoTV - Plugin Architecture
+
+package "Plugin Interfaces" #E0F7FA {
+    interface IProtocolPlugin {
+        +pluginId(): QString
+        +pluginName(): QString
+        +protocolType(): QString
+        +initialize(config: QJsonObject): bool
+        +start(): bool
+        +stop(): void
+        +isActive(): bool
+        +parsePayload(data: QByteArray): QJsonObject
+        +capabilities(): QJsonObject
+        +status(): QJsonObject
+    }
+
+    interface IPluginFactory {
+        +pluginId(): QString
+        +create(): unique_ptr<IProtocolPlugin>
+    }
+}
+
+package "SOME/IP Plugin" #E8F5E9 {
+    class SomeIpPlugin {
+        -active_: bool
+        -config_: QJsonObject
+        +parsePayload(data): QJsonObject
+        -parseHeader(data): SomeIpHeader
+    }
+
+    class SomeIpPluginFactory
+
+    struct SomeIpHeader {
+        +serviceId: quint16
+        +methodId: quint16
+        +length: quint32
+        +clientId: quint16
+        +sessionId: quint16
+        +protocolVersion: quint8
+        +interfaceVersion: quint8
+        +messageType: quint8
+        +returnCode: quint8
+    }
+
+    IProtocolPlugin <|.. SomeIpPlugin
+    IPluginFactory <|.. SomeIpPluginFactory
+    SomeIpPlugin --> SomeIpHeader
+}
+
+package "CAN FD Plugin" #FFF3E0 {
+    class CanFdPlugin {
+        -active_: bool
+        -config_: QJsonObject
+        +parsePayload(data): QJsonObject
+        -isCanFdFrame(data): bool
+    }
+
+    class CanFdPluginFactory
+
+    IProtocolPlugin <|.. CanFdPlugin
+    IPluginFactory <|.. CanFdPluginFactory
+}
+
+package "AUTOSAR Adaptive Plugin" #F3E5F5 {
+    class AutosarPlugin {
+        -active_: bool
+        -config_: QJsonObject
+        +parsePayload(data): QJsonObject
+    }
+
+    class AutosarPluginFactory
+
+    IProtocolPlugin <|.. AutosarPlugin
+    IPluginFactory <|.. AutosarPluginFactory
+}
+
+package "Plugin Manager" #ECEFF1 {
+    class PluginManager {
+        -factories_: map<QString, IPluginFactory*>
+        -plugins_: map<QString, IProtocolPlugin*>
+        +registerFactory(factory)
+        +loadPlugin(id, config): bool
+        +getPlugin(id): IProtocolPlugin*
+        +listPlugins(): vector<QString>
+    }
+
+    PluginManager --> "0..*" IPluginFactory
+    PluginManager --> "0..*" IProtocolPlugin
+}
+
+@enduml

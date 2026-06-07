@@ -1,0 +1,170 @@
+@startuml AutoTV Class Diagram - Services & Repository
+
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+
+title AutoTV - Services & Repository Layer
+
+package "Repository Interfaces" #FCE4EC {
+    interface ITraceRepository {
+        +saveTrace(trace): bool
+        +getTraceById(id): optional<Trace>
+        +updateTrace(trace): bool
+        +deleteTrace(id): bool
+        +saveSpan(span): bool
+        +getSpansByTraceId(id): vector<Span>
+        +getRecentTraces(limit): vector<TraceSummary>
+        +getTracesByStatus(status, limit): vector<TraceSummary>
+        +searchTraces(query, limit): vector<TraceSummary>
+        +getLayerLatencies(hours): vector<LayerLatency>
+        +getTotalTraceCount(): int
+        +getErrorTraceCount(hours): int
+    }
+
+    interface IApiHealthRepository {
+        +saveMetric(metric): bool
+        +getServiceHealth(): vector<ServiceHealth>
+        +getTopology(): vector<TopologyEdge>
+    }
+
+    interface ICrashRepository {
+        +saveCrashEvent(event): bool
+        +getRecentCrashes(limit): vector<CrashEvent>
+        +getCrashSummary(hours): CrashSummary
+        +saveAnomalyEvent(event): bool
+        +getRecentAnomalies(limit): vector<AnomalyEvent>
+        +resolveCrash(id): bool
+    }
+
+    interface ISessionRepository {
+        +createSession(session): bool
+        +getActiveSession(): optional<Session>
+        +endSession(id): bool
+    }
+}
+
+package "Repository Implementations" #F3E5F5 {
+    class TraceRepository {
+        -db_: QSqlDatabase
+    }
+    class ApiHealthRepository {
+        -db_: QSqlDatabase
+    }
+    class CrashRepository {
+        -db_: QSqlDatabase
+    }
+    class SessionRepository {
+        -db_: QSqlDatabase
+    }
+
+    ITraceRepository <|.. TraceRepository
+    IApiHealthRepository <|.. ApiHealthRepository
+    ICrashRepository <|.. CrashRepository
+    ISessionRepository <|.. SessionRepository
+}
+
+package "Services" #E8EAF6 {
+    class TraceEngine <<QObject>> {
+        -traceRepo_: shared_ptr<ITraceRepository>
+        -activeTraces_: map<QString, Trace>
+        +startTransaction(name): QString
+        +recordLayerSpan(...): bool
+        +completeTransaction(id): bool
+        __signals__
+        +traceCompleted(traceId)
+        +spanRecorded(traceId, span)
+    }
+
+    class RootCauseAnalyzer {
+        -traceRepo_: shared_ptr<ITraceRepository>
+        +analyzeTrace(traceId): QJsonObject
+        -findRootSpan(spans): Span
+        -generateRecommendation(span): QString
+        -calculateConfidence(spans): double
+    }
+
+    class AnomalyDetector <<QObject>> {
+        -traceRepo_: shared_ptr<ITraceRepository>
+        -crashRepo_: shared_ptr<ICrashRepository>
+        -windows_: map<LayerType, deque<qint64>>
+        -threshold_: double
+        -windowSize_: int
+        +recordLatency(layer, ms)
+        -calculateZScore(layer, value): double
+        -calculateIQR(layer): pair<double,double>
+        __signals__
+        +anomalyDetected(event)
+    }
+
+    class PayloadDiffEngine {
+        +compare(a, b): QJsonArray
+        -deepCompare(a, b, path): void
+    }
+
+    class TraceReplayEngine <<QObject>> {
+        -trace_: Trace
+        -timer_: QTimer
+        -currentIndex_: int
+        -speed_: double
+        +load(trace)
+        +play() / pause() / stop()
+        +seek(index) / stepForward() / stepBackward()
+        +setSpeed(factor)
+        __signals__
+        +spanReached(span)
+        +replayCompleted()
+    }
+
+    class ExportService {
+        -exporters_: map<QString, IExporter*>
+        +exportTraces(format, traces, path): bool
+    }
+
+    TraceEngine --> ITraceRepository
+    RootCauseAnalyzer --> ITraceRepository
+    AnomalyDetector --> ITraceRepository
+    AnomalyDetector --> ICrashRepository
+}
+
+package "Controllers (ViewModels)" #FFFDE7 {
+    class TraceController <<QML_ELEMENT>> {
+        +recentTraces: QVariantList
+        +activeTraceCount: int
+        +errorCount: int
+        +startTrace(name): QString
+        +getTraceDetail(id): QVariant
+    }
+
+    class DashboardController <<QML_ELEMENT>> {
+        +layerLatencies: QVariantList
+        +serviceHealth: QVariantList
+        +topology: QVariantList
+    }
+
+    class HealthController <<QML_ELEMENT>> {
+        +crashes: QVariantList
+        +anomalies: QVariantList
+        +crashSummary: QVariant
+    }
+
+    class ReplayController <<QML_ELEMENT>> {
+        +isPlaying: bool
+        +currentSpan: QVariant
+        +progress: double
+    }
+
+    class ExportController <<QML_ELEMENT>> {
+        +exportTraces(format, path): bool
+    }
+
+    TraceController --> TraceEngine
+    TraceController --> RootCauseAnalyzer
+    DashboardController --> ITraceRepository
+    DashboardController --> IApiHealthRepository
+    HealthController --> ICrashRepository
+    HealthController --> AnomalyDetector
+    ReplayController --> TraceReplayEngine
+    ExportController --> ExportService
+}
+
+@enduml

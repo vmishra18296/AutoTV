@@ -1,0 +1,69 @@
+{
+    "application": {
+        "name": "AutoTV",
+        "version": "1.0.0",
+        "description": "Automotive End-to-End Observability Platform"
+    },
+    "database": {
+        "host": "localhost",
+        "port": 5432,
+        "name": "autotv",
+        "user": "autotv_user",
+        "password": "",
+        "pool_size": 10,
+        "connection_timeout_ms": 5000
+    },
+    "websocket": {
+        "port": 8765,
+        "max_clients": 50,
+        "ping_interval_ms": 30000
+    },
+    "tracing": {
+        "max_active_traces": 1000,
+        "trace_timeout_ms": 30000,
+        "auto_complete_on_timeout": true
+    },
+    "anomaly_detection": {
+        "enabled": true,
+        "z_score_threshold": 3.0,
+        "iqr_multiplier": 1.5,
+        "window_size": 100,
+        "min_samples_for_detection": 20
+    },
+    "logging": {
+        "level": "info",
+        "file": "logs/autotv.log",
+        "max_file_size_mb": 50,
+        "max_files": 10,
+        "console_enabled": true,
+        "websocket_enabled": true
+    },
+    "plugins": {
+        "someip": {
+            "enabled": true,
+            "interface": "eth0",
+            "port": 30490
+        },
+        "canfd": {
+            "enabled": true,
+            "interface": "vcan0",
+            "bitrate": 500000,
+            "fd_bitrate": 2000000
+        },
+        "autosar": {
+            "enabled": false,
+            "service_discovery_port": 30490
+        }
+    },
+    "export": {
+        "default_format": "json",
+        "output_directory": "exports/",
+        "pdf_page_size": "A4"
+    },
+    "ui": {
+        "theme": "dark",
+        "refresh_interval_ms": 1000,
+        "max_visible_traces": 100,
+        "heatmap_color_scale": ["#4CAF50", "#FFEB3B", "#FF9800", "#F44336"]
+    }
+}

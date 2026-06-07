@@ -1,0 +1,35 @@
+@startuml AutoTV - Root Cause Analysis Sequence
+
+title Root Cause Analysis (RCA) Flow
+
+skinparam sequenceMessageAlign center
+
+participant "QML UI\n(TraceMonitor)" as ui
+participant "TraceController" as ctrl
+participant "RootCauseAnalyzer" as rca
+participant "TraceRepository" as repo
+
+== RCA Triggered ==
+
+ui -> ctrl: analyzeRootCause(traceId)
+ctrl -> rca: analyzeTrace(traceId)
+
+rca -> repo: getTraceById(traceId)
+repo --> rca: Trace {spans: [...]}
+
+== Analysis Algorithm ==
+
+rca -> rca: Filter spans with status != Success
+rca -> rca: Build parent-child graph
+rca -> rca: Find earliest failed span\nwithout a failed parent
+rca -> rca: Calculate confidence score
+rca -> rca: Generate recommendation
+
+== Results ==
+
+rca --> ctrl: QJsonObject {\n  rootCauseLayer: "Gateway ECU",\n  rootCauseSpan: "s6",\n  errorMessage: "CAN bus timeout",\n  confidence: 0.87,\n  recommendation: "Check..."\n}
+
+ctrl --> ui: RCA result
+ui -> ui: Display root cause\nhighlight in span timeline
+
+@enduml

@@ -1,0 +1,134 @@
+@startuml AutoTV Class Diagram - Core
+
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam packageBorderColor #2196F3
+skinparam classBorderColor #333333
+
+title AutoTV - Core Architecture Class Diagram
+
+package "Core Models" #E3F2FD {
+    enum LayerType {
+        MobileApp
+        ApiLayer
+        Middleware
+        VehicleHAL
+        SOMEIP
+        GatewayECU
+        CAN_CANFD
+        InstrumentCluster
+    }
+
+    enum EventStatus {
+        Success
+        Failure
+        Timeout
+        Crash
+        Retry
+        Pending
+    }
+
+    class Span {
+        +spanId: QString
+        +traceId: QString
+        +parentSpanId: QString
+        +operationName: QString
+        +layer: LayerType
+        +status: EventStatus
+        +startTime: QDateTime
+        +endTime: QDateTime
+        +latencyMs: qint64
+        +requestPayload: QJsonObject
+        +responsePayload: QJsonObject
+        +errorMessage: QString
+        +toJson(): QJsonObject
+        +fromJson(json): Span
+    }
+
+    class Trace {
+        +traceId: QString
+        +sessionId: QString
+        +transactionName: QString
+        +overallStatus: EventStatus
+        +startTime: QDateTime
+        +endTime: QDateTime
+        +totalLatencyMs: qint64
+        +spans: vector<Span>
+        +toJson(): QJsonObject
+        +fromJson(json): Trace
+    }
+
+    Trace "1" *-- "0..*" Span
+}
+
+package "Tracing" #E8F5E9 {
+    class TraceIdGenerator <<Singleton>> {
+        -instance_: TraceIdGenerator*
+        -rng_: mt19937_64
+        +instance(): TraceIdGenerator&
+        +generateTraceId(): QString
+        +generateSpanId(): QString
+        +generateSessionId(): QString
+    }
+
+    class TraceContext {
+        -traceId_: QString
+        -parentSpanId_: QString
+        -sessionId_: QString
+        -baggage_: QJsonObject
+        +toTraceParent(): QString
+        +fromTraceParent(header): optional<TraceContext>
+        +toJson(): QJsonObject
+        +fromJson(json): TraceContext
+        +addBaggage(key, value)
+    }
+
+    class SpanBuilder {
+        -span_: Span
+        -timer_: QElapsedTimer
+        +setOperation(name): SpanBuilder&
+        +setLayer(layer): SpanBuilder&
+        +setPayloads(req, resp): SpanBuilder&
+        +finish(status): Span
+    }
+
+    class DistributedTracer <<QObject>> {
+        -activeTraces_: map<QString, Trace>
+        +startTrace(name): QString
+        +addSpan(traceId, span)
+        +completeTrace(traceId): Trace
+        __signals__
+        +traceStarted(traceId)
+        +spanAdded(traceId, span)
+        +traceCompleted(trace)
+    }
+}
+
+package "Logging" #FFF3E0 {
+    class StructuredLogger <<Singleton>> {
+        -sinks_: vector<ILogSink*>
+        -level_: LogLevel
+        +instance(): StructuredLogger&
+        +log(level, message, context)
+        +info(msg, ctx)
+        +warning(msg, ctx)
+        +error(msg, ctx)
+        __signals__
+        +logEmitted(entry)
+    }
+
+    interface ILogSink {
+        +write(entry)
+    }
+
+    class ConsoleLogSink
+    class FileLogSink
+    class WebSocketLogSink
+
+    StructuredLogger --> "0..*" ILogSink
+    ILogSink <|.. ConsoleLogSink
+    ILogSink <|.. FileLogSink
+    ILogSink <|.. WebSocketLogSink
+}
+
+@enduml
